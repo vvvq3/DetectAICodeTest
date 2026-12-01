@@ -61,45 +61,6 @@ public class AnalyzerTests
     }
 
     [Fact]
-    public void HumanStyleFeature_ScoresLow()
-    {
-        var mr = BuildMr("human", "добавил скидки", "");
-
-        var report = new MergeRequestAnalyzer(TestLanguages.Registry).Analyze(mr, new AnalyzerOptions { Parameters = new ModelParameters() });
-
-        // С версии 3 «за человека» говорят только ручные следы, поэтому порог — «не ИИ», а не «почти наверняка человек».
-        Assert.True(report.Probability < 0.5, $"P = {report.Probability:0.00}");
-        Assert.Contains(report.TopHumanSignals(10), s => s.Group == SignalGroup.HumanHabits);
-    }
-
-    [Fact]
-    public void ProjectConvention_UbiquitousIdiomInProjectCode_IsNotAiEvidence()
-    {
-        // Код проекта уже повсеместно пишет так же (CancellationToken в каждом async-методе): MR, который следует правилам, не «ИИ».
-        var mr = BuildMr("ai", "feat(discounts): add discount code support", "");
-        var aiFiles = mr.Changes.Where(c => c.NewPath.EndsWith(".cs", StringComparison.Ordinal)).ToList();
-        mr.Repository.BaselineFiles.Clear();
-        for (int i = 0; i < 6; i++)
-        {
-            mr.Repository.BaselineFiles.AddRange(aiFiles.Select(c => new SourceFile { Path = $"legacy{i}/{c.NewPath}", Content = c.NewContent! }));
-        }
-
-        var report = new MergeRequestAnalyzer(TestLanguages.Registry).Analyze(mr, new AnalyzerOptions { Parameters = new ModelParameters() });
-
-        var ct = Assert.Single(report.Signals, s => s.Id == "async.ct");
-        Assert.Equal(0, ct.Contribution);
-        Assert.Contains(SignalBuilder.ProjectConventionNote, ct.Detail);
-    }
-
-    [Theory]
-    [InlineData(0.8, 0.7, 20, true)]
-    [InlineData(0.8, 0.5, 20, false)]  // в проекте приём встречается, но не повсеместно
-    [InlineData(0.8, 0.9, 5, false)]   // мало наблюдений в коде проекта
-    [InlineData(-0.5, 0.9, 20, false)] // MR отклоняется к «человеку» — это не соглашение
-    public void IsProjectConvention_RequiresUbiquityAndEnoughData(double e, double eBase, double n, bool expected) =>
-        Assert.Equal(expected, SignalBuilder.IsProjectConvention(e, eBase, n));
-
-    [Fact]
     public void ProjectProfile_IsPickedByGitLabProjectPath()
     {
         var dir = Path.Combine(Path.GetTempPath(), "aidetect-profiles-" + Guid.NewGuid().ToString("N"));
@@ -148,18 +109,14 @@ public class AnalyzerTests
         Assert.Equal(expected, ModelProfiles.ProjectPathOf(source));
 
     [Fact]
-    public void ProcessAndShapeSignals_AreOneSided_CodeSignalsStayTwoSidedInCSharp()
+    public void HumanStyleFeature_ScoresLow()
     {
         var mr = BuildMr("human", "добавил скидки", "");
 
         var report = new MergeRequestAnalyzer(TestLanguages.Registry).Analyze(mr, new AnalyzerOptions { Parameters = new ModelParameters() });
 
-        // Короткий неформальный коммит, правки старых файлов и т.п. — односторонние сигналы: «за человека» не считаются.
-        Assert.DoesNotContain(report.Signals, s => SignalBuilder.CoreOneSidedSignals.Contains(s.Id) && s.Contribution < 0);
-        Assert.Contains(report.Signals, s => s.Id == "proc.commitStyle" && s.Contribution == 0 && s.Detail.Contains(SignalBuilder.OneSidedNote));
-        // В C# сигналы кода двусторонние: ручные следы и «человеческий» стиль по-прежнему тянут к человеку.
-        Assert.Null(TestLanguages.Registry.Get("csharp").HumanTraceSignals);
-        Assert.Contains(report.Signals, s => s.Id == "habits.markers" && s.Contribution < 0);
+        Assert.True(report.Probability < 0.15, $"P = {report.Probability:0.00}");
+        Assert.Contains(report.TopHumanSignals(10), s => s.Group == SignalGroup.HumanHabits);
     }
 
     [Fact]

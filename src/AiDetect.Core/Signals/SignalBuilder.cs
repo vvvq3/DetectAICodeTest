@@ -15,42 +15,6 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
 
     public sealed record ShiftItem(string Id, string Title, double MrValue, double BaseValue, double Delta, Func<double, string> Format);
 
-    /// <summary>Пояснение к одностороннему сигналу, у которого обнулена сторона «за человека».</summary>
-    public const string OneSidedNote = "за человека не считается: так пишет и Claude по правилам проекта";
-
-    /// <summary>Общий (не зависящий от языка) «ручной след»: коммиты-доделки «fix», «typo», «правки».</summary>
-    public static readonly IReadOnlySet<string> CoreHumanTraceSignals = new HashSet<string> { "proc.fixups" };
-
-    /// <summary>
-    /// Сигналы формы MR и процесса, односторонние во всех языках: «за ИИ» считаются, «за человека» — нет.
-    /// Правки старых файлов, короткие коммиты по шаблону задачи, обычное описание MR, рост файлов серией коммитов,
-    /// неторопливый темп — так выглядит и работа с Claude: коммиты и описание часто пишет человек, а агент правит существующий код.
-    /// </summary>
-    public static readonly IReadOnlySet<string> CoreOneSidedSignals = new HashSet<string>
-    {
-        "mr.newFiles", "mr.layers", "mr.testsWithCode", "mr.testRatio", "mr.docs", "mr.componentKit", "mr.fullArchitecture",
-        "mr.uniformity", "mr.barrel", "proc.commitStyle", "proc.description", "proc.fileGrowth", "proc.reviewResponse", "proc.speed",
-    };
-
-    /// <summary>
-    /// Может ли сигнал свидетельствовать «за человека»: прямые следы — да; сигналы формы MR и процесса — нет;
-    /// сигналы кода — да, если язык не задал список «ручных следов», иначе только «ручные следы» ядра и языка.
-    /// </summary>
-    public bool AllowsHumanEvidence(string id, SignalGroup group)
-    {
-        if (group == SignalGroup.Artifacts || CoreHumanTraceSignals.Contains(id))
-        {
-            return true;
-        }
-
-        if (CoreOneSidedSignals.Contains(id))
-        {
-            return false;
-        }
-
-        return ctx.Language.HumanTraceSignals is not { } traces || traces.Contains(id);
-    }
-
     /// <summary>Кусочно-линейное отображение: значение humanAt → −1, aiAt → +1 (работает и для убывающих признаков).</summary>
     public static double Map(double x, double humanAt, double aiAt)
     {
@@ -91,26 +55,6 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
         return Math.Sign(e) * Math.Max(0, Math.Abs(e) - (alpha * Math.Abs(eb)));
     }
 
-    /// <summary>Пояснение к признаку, обнулённому как соглашение проекта.</summary>
-    public const string ProjectConventionNote = "так пишут во всём проекте — соглашение команды, за ИИ не считается";
-
-    /// <summary>Сколько наблюдений признака нужно в коде проекта, чтобы считать приём соглашением команды.</summary>
-    public const double ProjectConventionMinObservations = 10;
-
-    /// <summary>
-    /// Порог «приём почти повсеместен в коде проекта»: свидетельство базовой линии (−1 — край «человек», +1 — край «ИИ»).
-    /// 0.6 — доля в коде проекта прошла 80% пути от «человеческого» значения к «ИИ-значению».
-    /// </summary>
-    public const double ProjectConventionThreshold = 0.6;
-
-    /// <summary>
-    /// Соглашение проекта: приём, который в существующем коде почти повсеместен (CancellationToken в каждом async-методе,
-    /// шаблонные логи, readonly, UtcNow…). MR, который ему следует, просто соблюдает правила команды — это не признак ИИ.
-    /// Проверено на бэкенде, где человек, пишущий по правилам проекта, получал «ИИ» именно за эти признаки.
-    /// </summary>
-    public static bool IsProjectConvention(double e, double eBase, double baseObservations) =>
-        e > 0 && baseObservations >= ProjectConventionMinObservations && eBase >= ProjectConventionThreshold;
-
     /// <summary>Ослабление признаков, которые в проекте обязательны по конвенциям (линтеры, форматтеры, commitlint).</summary>
     private double ConventionFactor(string id) => ctx.Conventions.Factor(id);
 
@@ -128,13 +72,6 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
         if (reliability <= 0)
         {
             return;
-        }
-
-        if (evidence < 0 && !AllowsHumanEvidence(id, group))
-        {
-            // Односторонний сигнал: «нет ИИ-признака» ≠ «человек». Сторона «за человека» обнуляется.
-            evidence = 0;
-            detail = string.IsNullOrEmpty(detail) ? OneSidedNote : $"{detail}; {OneSidedNote}";
         }
 
         double baseWeight = parameters.WeightFor(id, defaultWeight);
@@ -185,11 +122,6 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
                 double eb = Map(bRate, humanAt, aiAt);
                 e = AdjustForBaseline(e, eb, alpha);
                 baseNote = $" (в коде проекта: {Pct(bRate)})";
-                if (ctx.Language.ProjectConventionSignals.Contains(id) && IsProjectConvention(e, eb, bt))
-                {
-                    e = 0;
-                    baseNote += "; " + ProjectConventionNote;
-                }
                 if (alpha > 0)
                 {
                     TrackShift(id, ShortTitle(ai), rate, bRate, eRaw, eb, Pct);
@@ -232,11 +164,6 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
                 double eb = Map(bRate, humanAt, aiAt);
                 e = AdjustForBaseline(e, eb, alpha);
                 baseNote = $" (в коде проекта: {FormatRate(bRate)})";
-                if (ctx.Language.ProjectConventionSignals.Contains(id) && IsProjectConvention(e, eb, bt))
-                {
-                    e = 0;
-                    baseNote += "; " + ProjectConventionNote;
-                }
                 if (alpha > 0)
                 {
                     TrackShift(id, ShortTitle(ai), rate, bRate, eRaw, eb, FormatRate);
