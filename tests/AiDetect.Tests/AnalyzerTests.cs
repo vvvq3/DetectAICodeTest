@@ -67,8 +67,24 @@ public class AnalyzerTests
 
         var report = new MergeRequestAnalyzer(TestLanguages.Registry).Analyze(mr, new AnalyzerOptions { Parameters = new ModelParameters() });
 
-        Assert.True(report.Probability < 0.15, $"P = {report.Probability:0.00}");
+        // С версии 3 «за человека» говорят только ручные следы, поэтому порог — «не ИИ», а не «почти наверняка человек».
+        Assert.True(report.Probability < 0.5, $"P = {report.Probability:0.00}");
         Assert.Contains(report.TopHumanSignals(10), s => s.Group == SignalGroup.HumanHabits);
+    }
+
+    [Fact]
+    public void ProcessAndShapeSignals_AreOneSided_CodeSignalsStayTwoSidedInCSharp()
+    {
+        var mr = BuildMr("human", "добавил скидки", "");
+
+        var report = new MergeRequestAnalyzer(TestLanguages.Registry).Analyze(mr, new AnalyzerOptions { Parameters = new ModelParameters() });
+
+        // Короткий неформальный коммит, правки старых файлов и т.п. — односторонние сигналы: «за человека» не считаются.
+        Assert.DoesNotContain(report.Signals, s => SignalBuilder.CoreOneSidedSignals.Contains(s.Id) && s.Contribution < 0);
+        Assert.Contains(report.Signals, s => s.Id == "proc.commitStyle" && s.Contribution == 0 && s.Detail.Contains(SignalBuilder.OneSidedNote));
+        // В C# сигналы кода двусторонние: ручные следы и «человеческий» стиль по-прежнему тянут к человеку.
+        Assert.Null(TestLanguages.Registry.Get("csharp").HumanTraceSignals);
+        Assert.Contains(report.Signals, s => s.Id == "habits.markers" && s.Contribution < 0);
     }
 
     [Fact]

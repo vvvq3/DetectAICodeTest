@@ -56,6 +56,10 @@ public sealed partial class CSharpLanguage : ILanguageAnalyzer
 
     public string? GroupTitle(SignalGroup group) => null;
 
+    // HumanTraceSignals не задан (null): сигналы кода C# остаются двусторонними. Проверено на корпусе C#:
+    // правило «за человека только ручные следы» снижает ROC AUC с 0.96 до 0.87 и при 14% ложных «ИИ» находит 63% ИИ против 89%.
+    // Предпочтение «в сомнении — ИИ» для C# задано смещением модели (model/weights.csharp.json).
+
     // ------------------------------------------------------------------ стек
 
     private static readonly (string Prefix, string Title, string Tag)[] KnownPackages =

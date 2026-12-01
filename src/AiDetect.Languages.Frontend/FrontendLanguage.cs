@@ -74,4 +74,39 @@ public sealed class FrontendLanguage : ILanguageAnalyzer
         SignalGroup.Structure => "Структура функций и компонентов",
         _ => null,
     };
+
+    /// <summary>
+    /// «Ручные следы» фронтенда: только эти сигналы могут говорить «за человека». Остальные односторонние
+    /// (см. <see cref="ILanguageAnalyzer.HumanTraceSignals"/>). Состав выверен на MR команды, где почти весь код пишет Claude
+    /// по CLAUDE.md: «человеческие» стороны прочих сигналов (правки вместо новых файлов, нет JSDoc, нет aria…) там ложные.
+    /// </summary>
+    public IReadOnlySet<string> HumanTraceSignals { get; } = new HashSet<string>
+    {
+        "habits.markers",      // TODO, закомментированный код, debugger, eslint-disable
+        "habits.magic",        // «магические» числа в логике
+        "fmt.irregular",       // неровное форматирование
+        "fmt.mixedStyle",      // смешение кавычек, точек с запятой, отступов
+        "cmt.casual",          // небрежные комментарии: со строчной, «//без пробела», «???»
+        "cmt.language",        // русские комментарии в «живом» стиле
+        "name.catchParam",     // catch (e), catch (err)
+        "name.translit",       // транслит и кириллица в именах
+        "log.consoleLog",      // отладочные console.log
+        "syn.var",             // var
+        "syn.eqeq",            // == / !=
+        "syn.radix",           // parseInt без основания
+        "ts.any",              // any
+        "ts.nonNull",          // foo!.bar
+        "ts.tsIgnore",         // @ts-ignore / @ts-nocheck
+        "ts.asCast",           // много приведений x as Foo
+        "err.antipatterns",    // пустые catch, throw 'строка'
+        "async.depsDisable",   // eslint-disable … exhaustive-deps
+        "async.isMounted",     // ручной паттерн isMounted
+        "async.effectAsync",   // useEffect(async () => …)
+        "ng.nestedSubscribe",  // subscribe внутри subscribe
+        "ng.manualDom",        // document.querySelector, nativeElement.style
+        "css.important",       // !important
+        "css.zHuge",           // z-index 9999
+        "css.vendor",          // ручные вендорные префиксы
+        "css.outlineNone",     // outline: none без замены фокуса
+    };
 }

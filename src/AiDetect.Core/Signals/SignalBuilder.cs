@@ -15,6 +15,42 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
 
     public sealed record ShiftItem(string Id, string Title, double MrValue, double BaseValue, double Delta, Func<double, string> Format);
 
+    /// <summary>Пояснение к одностороннему сигналу, у которого обнулена сторона «за человека».</summary>
+    public const string OneSidedNote = "за человека не считается: так пишет и Claude по правилам проекта";
+
+    /// <summary>Общий (не зависящий от языка) «ручной след»: коммиты-доделки «fix», «typo», «правки».</summary>
+    public static readonly IReadOnlySet<string> CoreHumanTraceSignals = new HashSet<string> { "proc.fixups" };
+
+    /// <summary>
+    /// Сигналы формы MR и процесса, односторонние во всех языках: «за ИИ» считаются, «за человека» — нет.
+    /// Правки старых файлов, короткие коммиты по шаблону задачи, обычное описание MR, рост файлов серией коммитов,
+    /// неторопливый темп — так выглядит и работа с Claude: коммиты и описание часто пишет человек, а агент правит существующий код.
+    /// </summary>
+    public static readonly IReadOnlySet<string> CoreOneSidedSignals = new HashSet<string>
+    {
+        "mr.newFiles", "mr.layers", "mr.testsWithCode", "mr.testRatio", "mr.docs", "mr.componentKit", "mr.fullArchitecture",
+        "mr.uniformity", "mr.barrel", "proc.commitStyle", "proc.description", "proc.fileGrowth", "proc.reviewResponse", "proc.speed",
+    };
+
+    /// <summary>
+    /// Может ли сигнал свидетельствовать «за человека»: прямые следы — да; сигналы формы MR и процесса — нет;
+    /// сигналы кода — да, если язык не задал список «ручных следов», иначе только «ручные следы» ядра и языка.
+    /// </summary>
+    public bool AllowsHumanEvidence(string id, SignalGroup group)
+    {
+        if (group == SignalGroup.Artifacts || CoreHumanTraceSignals.Contains(id))
+        {
+            return true;
+        }
+
+        if (CoreOneSidedSignals.Contains(id))
+        {
+            return false;
+        }
+
+        return ctx.Language.HumanTraceSignals is not { } traces || traces.Contains(id);
+    }
+
     /// <summary>Кусочно-линейное отображение: значение humanAt → −1, aiAt → +1 (работает и для убывающих признаков).</summary>
     public static double Map(double x, double humanAt, double aiAt)
     {
@@ -72,6 +108,13 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
         if (reliability <= 0)
         {
             return;
+        }
+
+        if (evidence < 0 && !AllowsHumanEvidence(id, group))
+        {
+            // Односторонний сигнал: «нет ИИ-признака» ≠ «человек». Сторона «за человека» обнуляется.
+            evidence = 0;
+            detail = string.IsNullOrEmpty(detail) ? OneSidedNote : $"{detail}; {OneSidedNote}";
         }
 
         double baseWeight = parameters.WeightFor(id, defaultWeight);

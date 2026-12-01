@@ -2,6 +2,7 @@ using AiDetect.Core.Analysis;
 using AiDetect.Core.Languages;
 using AiDetect.Core.Model;
 using AiDetect.Core.Preprocessing;
+using AiDetect.Core.Signals;
 using AiDetect.Languages.CSharp;
 using AiDetect.Languages.Frontend;
 
@@ -108,8 +109,24 @@ public class AnalyzerTests
     {
         var report = new MergeRequestAnalyzer(Registry).Analyze(HumanMr(), new AnalyzerOptions { Parameters = new ModelParameters(), Language = "js" });
         Assert.Equal("frontend", report.LanguageId);
-        Assert.True(report.Probability < 0.25, $"p={report.Probability:0.00}");
+        // С версии 3 «за человека» говорят только ручные следы, поэтому порог — «не ИИ», а не «почти наверняка человек».
+        Assert.True(report.Probability < 0.5, $"p={report.Probability:0.00}");
         Assert.Contains(report.Signals, s => s.Id == "habits.markers" && s.Contribution < 0);
+    }
+
+    [Fact]
+    public void OnlyHumanTraceSignalsCanPointToHuman()
+    {
+        var report = new MergeRequestAnalyzer(Registry).Analyze(HumanMr(), new AnalyzerOptions { Parameters = new ModelParameters(), Language = "js" });
+        var language = Registry.Get("frontend");
+
+        var forHuman = report.Signals.Where(s => s.Contribution < 0).ToList();
+        Assert.NotEmpty(forHuman);
+        Assert.All(forHuman, s => Assert.True(
+            s.Group == SignalGroup.Artifacts || SignalBuilder.CoreHumanTraceSignals.Contains(s.Id) || language.HumanTraceSignals!.Contains(s.Id),
+            $"{s.Id} не «ручной след», но тянет к человеку"));
+        // Отсутствие ИИ-признака помечено пояснением и не тянет к человеку.
+        Assert.Contains(report.Signals, s => s.Contribution == 0 && s.Detail.Contains(SignalBuilder.OneSidedNote));
     }
 
     [Fact]
