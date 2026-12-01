@@ -61,6 +61,12 @@ public class DiffAndSourceTests
     [InlineData("src/App/Forms/Main.Designer.cs", true)]
     [InlineData("src/App/obj/Debug/App.AssemblyInfo.cs", true)]
     [InlineData("src/App/Services/OrderService.cs", false)]
+    [InlineData("src/Modules/Agent/Vendor/SomeLib/src/Parser.cs", true)]
+    [InlineData("third_party/Lib/Foo.cs", true)]
+    [InlineData("src/App/Services/VendorService.cs", false)]
+    [InlineData("src/App/Vendors.cs", false)]
+    [InlineData("src/Presentation/Nop.Web/Areas/Admin/Models/Vendors/VendorModel.cs", false)]
+    [InlineData("src/Presentation/Nop.Web/Controllers/Vendor/VendorController.cs", false)]
     public void IsGenerated_DetectsGeneratedFiles(string path, bool expected) =>
         Assert.Equal(expected, CSharpFileClassifier.IsGenerated(path, null));
 

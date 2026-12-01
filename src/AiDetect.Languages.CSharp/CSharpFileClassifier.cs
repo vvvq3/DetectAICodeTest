@@ -13,6 +13,11 @@ public static partial class CSharpFileClassifier
 
     public static bool IsCSharp(string path) => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 
+    // Только «vendor/<библиотека>/…» или «third_party/<библиотека>/…»: папки предметной области вроде Models/Vendors/
+    // или Views/Vendor/List.cshtml (продавцы маркетплейса в nopCommerce) под правило не попадают.
+    [GeneratedRegex(@"(^|/)(vendor|third[_-]?party)/[^/]+/.+")]
+    private static partial Regex VendorDirectory();
+
     public static bool IsMarkdown(string path) => CommonFiles.IsMarkdown(path);
 
     /// <summary>Сгенерированный или служебный код, который исключается из анализа (по рекомендации исследования).</summary>
@@ -25,6 +30,12 @@ public static partial class CSharpFileClassifier
         }
 
         if (p.Contains("/obj/") || p.Contains("/bin/") || p.StartsWith("obj/") || p.StartsWith("bin/"))
+        {
+            return true;
+        }
+
+        // Встроенный сторонний код (копия чужой библиотеки в репозитории) — не код автора MR.
+        if (VendorDirectory().IsMatch(p))
         {
             return true;
         }
