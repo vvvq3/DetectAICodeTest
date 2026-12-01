@@ -63,6 +63,9 @@ public sealed class AnalysisReport
 
     public List<string> StackTags { get; init; } = [];
 
+    /// <summary>Путь проекта, чей профиль весов использован (откалиброван на размеченных MR команды); null — общие веса языка.</summary>
+    public string? WeightsProfile { get; init; }
+
     /// <summary>Названия групп сигналов для языка анализа.</summary>
     public Dictionary<SignalGroup, string> GroupTitles { get; init; } = [];
 

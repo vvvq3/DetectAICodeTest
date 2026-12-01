@@ -42,6 +42,11 @@ public sealed class ConsoleReportWriter(bool color = true, bool verbose = false)
         {
             sb.AppendLine(" " + C("2", "стек: " + r.Stack));
         }
+
+        if (!string.IsNullOrEmpty(r.WeightsProfile))
+        {
+            sb.AppendLine(" " + C("2", "веса: профиль проекта " + r.WeightsProfile));
+        }
         sb.AppendLine(C("2", line));
         sb.AppendLine();
 

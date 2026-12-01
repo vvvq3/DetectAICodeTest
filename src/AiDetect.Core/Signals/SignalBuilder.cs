@@ -91,6 +91,26 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
         return Math.Sign(e) * Math.Max(0, Math.Abs(e) - (alpha * Math.Abs(eb)));
     }
 
+    /// <summary>Пояснение к признаку, обнулённому как соглашение проекта.</summary>
+    public const string ProjectConventionNote = "так пишут во всём проекте — соглашение команды, за ИИ не считается";
+
+    /// <summary>Сколько наблюдений признака нужно в коде проекта, чтобы считать приём соглашением команды.</summary>
+    public const double ProjectConventionMinObservations = 10;
+
+    /// <summary>
+    /// Порог «приём почти повсеместен в коде проекта»: свидетельство базовой линии (−1 — край «человек», +1 — край «ИИ»).
+    /// 0.6 — доля в коде проекта прошла 80% пути от «человеческого» значения к «ИИ-значению».
+    /// </summary>
+    public const double ProjectConventionThreshold = 0.6;
+
+    /// <summary>
+    /// Соглашение проекта: приём, который в существующем коде почти повсеместен (CancellationToken в каждом async-методе,
+    /// шаблонные логи, readonly, UtcNow…). MR, который ему следует, просто соблюдает правила команды — это не признак ИИ.
+    /// Проверено на бэкенде, где человек, пишущий по правилам проекта, получал «ИИ» именно за эти признаки.
+    /// </summary>
+    public static bool IsProjectConvention(double e, double eBase, double baseObservations) =>
+        e > 0 && baseObservations >= ProjectConventionMinObservations && eBase >= ProjectConventionThreshold;
+
     /// <summary>Ослабление признаков, которые в проекте обязательны по конвенциям (линтеры, форматтеры, commitlint).</summary>
     private double ConventionFactor(string id) => ctx.Conventions.Factor(id);
 
@@ -165,6 +185,11 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
                 double eb = Map(bRate, humanAt, aiAt);
                 e = AdjustForBaseline(e, eb, alpha);
                 baseNote = $" (в коде проекта: {Pct(bRate)})";
+                if (ctx.Language.ProjectConventionSignals.Contains(id) && IsProjectConvention(e, eb, bt))
+                {
+                    e = 0;
+                    baseNote += "; " + ProjectConventionNote;
+                }
                 if (alpha > 0)
                 {
                     TrackShift(id, ShortTitle(ai), rate, bRate, eRaw, eb, Pct);
@@ -207,6 +232,11 @@ public sealed class SignalBuilder(AnalysisContext ctx, ModelParameters parameter
                 double eb = Map(bRate, humanAt, aiAt);
                 e = AdjustForBaseline(e, eb, alpha);
                 baseNote = $" (в коде проекта: {FormatRate(bRate)})";
+                if (ctx.Language.ProjectConventionSignals.Contains(id) && IsProjectConvention(e, eb, bt))
+                {
+                    e = 0;
+                    baseNote += "; " + ProjectConventionNote;
+                }
                 if (alpha > 0)
                 {
                     TrackShift(id, ShortTitle(ai), rate, bRate, eRaw, eb, FormatRate);

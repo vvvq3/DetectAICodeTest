@@ -27,7 +27,8 @@ public sealed class MergeRequestAnalyzer(LanguageRegistry registry)
     {
         options ??= new AnalyzerOptions();
         var language = registry.Resolve(options.Language, mr);
-        var parameters = options.Parameters ?? ParametersFor(language);
+        var profile = options.Parameters is null ? ModelProfiles.Find(mr.Source, language.Id) : null;
+        var parameters = options.Parameters ?? profile?.Parameters ?? ParametersFor(language);
         var ctx = BuildContext(mr, options, language);
 
         var signals = EvaluateSignals(ctx, parameters);
@@ -104,6 +105,7 @@ public sealed class MergeRequestAnalyzer(LanguageRegistry registry)
             CodeNoun = language.CodeNoun,
             LanguageAuto = LanguageRegistry.IsAuto(options.Language),
             Stack = stack.ToString(),
+            WeightsProfile = profile?.ProjectPath,
             StackTags = stack.Tags,
             GroupTitles = titles,
         };

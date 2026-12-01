@@ -78,4 +78,14 @@ public interface ILanguageAnalyzer
     /// Сигналы формы MR и процесса односторонние во всех языках (<see cref="Signals.SignalBuilder.CoreOneSidedSignals"/>).
     /// </summary>
     IReadOnlySet<string>? HumanTraceSignals => null;
+
+    /// <summary>
+    /// Признаки-«соглашения команды»: приёмы, которые в зрелом проекте обязательны для всех (CancellationToken, шаблонные логи…).
+    /// Если такой приём почти повсеместен в существующем коде проекта, MR, который ему следует, не получает вклада «за ИИ»
+    /// (<see cref="Signals.SignalBuilder.IsProjectConvention"/>). Список выверяется по языку: общий для всех признаков вариант
+    /// на корпусе фронтенда стирал современный синтаксис у всех и находил вдвое меньше ИИ.
+    /// </summary>
+    IReadOnlySet<string> ProjectConventionSignals => NoSignals;
+
+    private static readonly IReadOnlySet<string> NoSignals = new HashSet<string>();
 }

@@ -114,9 +114,24 @@ public static class Evaluation
             fitted = Calibrator.ApplyTargetFpr(fitted, samples, prior, o.TargetFpr);
             Console.WriteLine($"Смещение после поправки на долю ложных «ИИ» ≤ {o.TargetFpr:P0}: {fitted.Bias:0.00}");
         }
-        var outPath = o.OutPath ?? "weights.json";
+        string outPath;
+        if (o.Profile is not null)
+        {
+            var project = ModelProfiles.ProjectPathOf(o.Profile)
+                ?? throw new ArgumentException($"--profile: не похоже на ссылку на MR или путь проекта GitLab: {o.Profile}");
+            outPath = o.OutPath ?? ModelProfiles.PathFor(project, AppLanguages.Registry.Find(options.Language)?.Id ?? options.Language);
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+            fitted.Description = $"Профиль проекта {project}: калибровка на {samples.Count} размеченных MR";
+        }
+        else
+        {
+            outPath = o.OutPath ?? "weights.json";
+        }
+
         fitted.Save(outPath);
-        Console.WriteLine($"Веса сохранены в {Path.GetFullPath(outPath)}. Использование: --weights {outPath} (или положите weights.json рядом с программой).");
+        Console.WriteLine(o.Profile is not null
+            ? $"Профиль проекта сохранён в {Path.GetFullPath(outPath)}: MR этого проекта теперь анализируются с этими весами автоматически."
+            : $"Веса сохранены в {Path.GetFullPath(outPath)}. Использование: --weights {outPath} (или положите weights.json рядом с программой).");
         Console.WriteLine("Наибольшие изменения весов:");
         foreach (var (id, w) in fitted.Weights.OrderByDescending(kv => Math.Abs(kv.Value - prior.GetValueOrDefault(kv.Key))).Take(12))
         {

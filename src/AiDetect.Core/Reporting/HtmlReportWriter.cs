@@ -72,6 +72,11 @@ public static class HtmlReportWriter
             sb.Append("</div>");
         }
 
+        if (!string.IsNullOrEmpty(r.WeightsProfile))
+        {
+            sb.Append("<div class=\"muted\">").Append(E($"веса: профиль проекта {r.WeightsProfile} (откалиброван на размеченных MR команды)")).Append("</div>");
+        }
+
         sb.Append("</div>");
 
         sb.Append("<div class=\"card\"><div class=\"score\"><div class=\"pct ").Append(cls).Append("\">").Append(pct).Append("%</div><div style=\"flex:1\">");

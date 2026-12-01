@@ -60,6 +60,16 @@ public sealed partial class CSharpLanguage : ILanguageAnalyzer
     // правило «за человека только ручные следы» снижает ROC AUC с 0.96 до 0.87 и при 14% ложных «ИИ» находит 63% ИИ против 89%.
     // Предпочтение «в сомнении — ИИ» для C# задано смещением модели (model/weights.csharp.json).
 
+    /// <summary>
+    /// Соглашения команды в C#: в зрелом проекте их соблюдают все, и человек по правилам проекта выглядел бы «как ИИ».
+    /// Выверено на бэкенде, где разработчик без ИИ получал «ИИ» именно за эти признаки.
+    /// </summary>
+    public IReadOnlySet<string> ProjectConventionSignals { get; } = new HashSet<string>
+    {
+        "async.ct", "async.ctPropagation", "async.ctDefault", "name.ct", "log.templated", "fld.readonly", "api.utcNow",
+        "api.readOnlyCollections", "async.suffix", "async.configureAwait",
+    };
+
     // ------------------------------------------------------------------ стек
 
     private static readonly (string Prefix, string Title, string Tag)[] KnownPackages =

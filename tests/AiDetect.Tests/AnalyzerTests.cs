@@ -73,6 +73,81 @@ public class AnalyzerTests
     }
 
     [Fact]
+    public void ProjectConvention_UbiquitousIdiomInProjectCode_IsNotAiEvidence()
+    {
+        // Код проекта уже повсеместно пишет так же (CancellationToken в каждом async-методе): MR, который следует правилам, не «ИИ».
+        var mr = BuildMr("ai", "feat(discounts): add discount code support", "");
+        var aiFiles = mr.Changes.Where(c => c.NewPath.EndsWith(".cs", StringComparison.Ordinal)).ToList();
+        mr.Repository.BaselineFiles.Clear();
+        for (int i = 0; i < 6; i++)
+        {
+            mr.Repository.BaselineFiles.AddRange(aiFiles.Select(c => new SourceFile { Path = $"legacy{i}/{c.NewPath}", Content = c.NewContent! }));
+        }
+
+        var report = new MergeRequestAnalyzer(TestLanguages.Registry).Analyze(mr, new AnalyzerOptions { Parameters = new ModelParameters() });
+
+        var ct = Assert.Single(report.Signals, s => s.Id == "async.ct");
+        Assert.Equal(0, ct.Contribution);
+        Assert.Contains(SignalBuilder.ProjectConventionNote, ct.Detail);
+    }
+
+    [Theory]
+    [InlineData(0.8, 0.7, 20, true)]
+    [InlineData(0.8, 0.5, 20, false)]  // в проекте приём встречается, но не повсеместно
+    [InlineData(0.8, 0.9, 5, false)]   // мало наблюдений в коде проекта
+    [InlineData(-0.5, 0.9, 20, false)] // MR отклоняется к «человеку» — это не соглашение
+    public void IsProjectConvention_RequiresUbiquityAndEnoughData(double e, double eBase, double n, bool expected) =>
+        Assert.Equal(expected, SignalBuilder.IsProjectConvention(e, eBase, n));
+
+    [Fact]
+    public void ProjectProfile_IsPickedByGitLabProjectPath()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aidetect-profiles-" + Guid.NewGuid().ToString("N"));
+        var previous = Environment.GetEnvironmentVariable("AIDETECT_PROFILES");
+        Environment.SetEnvironmentVariable("AIDETECT_PROFILES", dir);
+        try
+        {
+            ModelProfiles.ClearCache();
+            var path = ModelProfiles.PathFor("Team/Shop", "csharp");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            new ModelParameters { Bias = 30, Description = "профиль" }.Save(path);
+
+            var mr = BuildMr("human", "добавил скидки", "");
+            mr.Source = "https://gitlab.example.com/team/shop/-/merge_requests/7";
+            var analyzer = new MergeRequestAnalyzer(TestLanguages.Registry);
+
+            var withProfile = analyzer.Analyze(mr, new AnalyzerOptions { Language = "csharp" });
+            Assert.Equal("team/shop", withProfile.WeightsProfile);
+            Assert.True(withProfile.Probability > 0.9, $"P = {withProfile.Probability:0.00}");
+
+            // Явные веса важнее профиля.
+            var explicitWeights = analyzer.Analyze(mr, new AnalyzerOptions { Language = "csharp", Parameters = new ModelParameters() });
+            Assert.Null(explicitWeights.WeightsProfile);
+
+            // Другой проект — общие веса.
+            mr.Source = "https://gitlab.example.com/team/other/-/merge_requests/7";
+            Assert.Null(analyzer.Analyze(mr, new AnalyzerOptions { Language = "csharp" }).WeightsProfile);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AIDETECT_PROFILES", previous);
+            ModelProfiles.ClearCache();
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("https://git.example.com/ai/rnd/upcore/upcore.backend/-/merge_requests/2850", "ai/rnd/upcore/upcore.backend")]
+    [InlineData("ai/rnd/upcore/upcore.backend", "ai/rnd/upcore/upcore.backend")]
+    [InlineData("объединение: 1, 2", null)]
+    [InlineData("", null)]
+    public void ProjectPathOf_ParsesMrLinksAndPaths(string source, string? expected) =>
+        Assert.Equal(expected, ModelProfiles.ProjectPathOf(source));
+
+    [Fact]
     public void ProcessAndShapeSignals_AreOneSided_CodeSignalsStayTwoSidedInCSharp()
     {
         var mr = BuildMr("human", "добавил скидки", "");

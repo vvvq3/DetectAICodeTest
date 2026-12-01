@@ -46,6 +46,9 @@ public sealed class CliOptions
 
     public bool LanguageGiven { get; private set; }
 
+    /// <summary>calibrate: сохранить веса как профиль проекта (ссылка на любой его MR или путь «group/project»).</summary>
+    public string? Profile { get; private set; }
+
     /// <summary>Категории корпуса, которые не учитывать в eval/calibrate (например, ai-wild).</summary>
     public List<string> Exclude { get; } = [];
 
@@ -155,6 +158,9 @@ public sealed class CliOptions
                 case "--no-browser":
                     o.OpenBrowser = false;
                     break;
+                case "--profile":
+                    o.Profile = Next();
+                    break;
                 case "--exclude":
                     o.Exclude.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                     break;
@@ -209,7 +215,9 @@ public sealed class CliOptions
           --json              вывести отчёт в JSON
           --save <файл>       сохранить загруженный MR в JSON (для повторного анализа без сети)
           --no-artifacts      не учитывать прямые следы (трейлеры, CLAUDE.md) — проверка только по коду
-          --weights <файл>    свои веса модели (после calibrate)
+          --weights <файл>    свои веса модели (после calibrate); важнее профиля проекта
+          --profile <проект>  calibrate: сохранить веса как профиль проекта (ссылка на MR или путь group/project);
+                              дальше MR этого проекта анализируются с ними автоматически (~/.config/detectai/profiles)
           --verbose, -v       показать все сработавшие признаки
           --no-color          без цветов
           --version           версия программы
